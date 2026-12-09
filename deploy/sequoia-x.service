@@ -1,0 +1,15 @@
+[Unit]
+Description=Sequoia-X daily stock selection
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=sequoia
+Group=sequoia
+WorkingDirectory=/opt/sequoia-x
+Environment=TZ=Asia/Shanghai
+Environment=PATH=/home/sequoia/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/sequoia-x/deploy/run_daily.sh
+TimeoutStartSec=1800
+Nice=10

@@ -29,9 +29,14 @@ class FeishuNotifier:
         self.settings = settings
 
     @staticmethod
+    def _is_etf(code: str) -> bool:
+        """A 股股票不以 1/5 开头，这两段属于场内基金（ETF）。"""
+        return code.startswith(("1", "5"))
+
+    @staticmethod
     def _to_xueqiu_code(code: str) -> str:
-        """将纯数字代码转为雪球格式：6开头→SH，4/8开头→BJ，其余→SZ。"""
-        if code.startswith("6"):
+        """将纯数字代码转为雪球格式：6/5开头→SH，4/8开头→BJ，其余→SZ。"""
+        if code.startswith(("6", "5")):
             return f"SH{code}"
         elif code.startswith(("4", "8")):
             return f"BJ{code}"
@@ -39,17 +44,23 @@ class FeishuNotifier:
 
     @staticmethod
     def _get_stock_names(symbols: list[str]) -> dict[str, str]:
-        """通过 baostock 批量查询股票名称，返回 {code: name} 映射。"""
-        import baostock as bs
-        bs.login()
-        mapping = {}
-        for code in symbols:
-            prefix = "sh" if code.startswith(("6", "9")) else "sz"
-            rs = bs.query_stock_basic(code=f"{prefix}.{code}")
-            while rs.next():
-                row = rs.get_row_data()
-                mapping[code] = row[1]  # 第2个字段是股票名称
-        bs.logout()
+        """通过 Fuyao 批量查询名称，返回 {code: name}。
+
+        股票走 tickers/search（逐只），ETF 走代码表分页（一次批量）。
+        """
+        from sequoia_x.data.fuyao import FuyaoClient, FuyaoError
+
+        stocks = [s for s in symbols if not FeishuNotifier._is_etf(s)]
+        etfs = [s for s in symbols if FeishuNotifier._is_etf(s)]
+        mapping: dict[str, str] = {}
+        try:
+            client = FuyaoClient()
+            if stocks:
+                mapping.update(client.get_names(stocks))
+            if etfs:
+                mapping.update(client.get_etf_names(etfs))
+        except FuyaoError as e:
+            logger.warning(f"股票名称查询失败，推送将退回为代码显示: {e}")
         return mapping
 
     def _build_card(self, symbols: list[str], strategy_name: str) -> dict:

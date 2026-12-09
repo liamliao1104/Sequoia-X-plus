@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Sequoia-X every day at 08:00 (Asia/Shanghai)
+
+[Timer]
+# 服务器系统时区需为 Asia/Shanghai（timedatectl set-timezone Asia/Shanghai）
+OnCalendar=*-*-* 08:00:00
+# 服务器停机错过时间后，开机补跑一次；不需要可改为 false
+Persistent=true
+Unit=sequoia-x.service
+
+[Install]
+WantedBy=timers.target

@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     db_path: str = "data/sequoia_v2.db"
     start_date: str = "2024-01-01"
+    etf_start_date: str = "2021-01-01"  # ETF 回填起点（早于服务端 5 年保留下限时被截断）
+    etf_refresh_days: int = 200  # ETF 前复权会被追溯改写，日常同步按该窗口滚动覆盖
     feishu_webhook_url: str  # 必填字段，缺失时抛出 ValidationError
     strategy_webhooks: dict[str, str] = {}
 

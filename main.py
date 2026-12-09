@@ -1,8 +1,14 @@
 """Sequoia-X V2 主程序入口。
 
 两种运行模式：
-  python main.py               # 日常模式：8进程增量补数据 + 跑策略 + 飞书推送（2~3分钟）
-  python main.py --backfill    # 回填模式：baostock 拉全市场历史K线（首次/补数据用，约12分钟）
+  python main.py               # 日常模式：Fuyao 增量补数据 + 跑策略 + 飞书推送（2~4分钟）
+  python main.py --backfill    # 回填模式：Fuyao 拉全市场历史K线（首次/补数据用）
+
+资产范围由 --asset 控制（stock / etf / all，默认 all）：
+  python main.py --backfill --asset etf   # 只回填 ETF（前复权，单独存入 etf_daily）
+
+数据源：同花顺 Fuyao API（Key 在 .env 的 HITHINK_FINANCE_API_KEY）。
+注意：股票为后复权、ETF 为前复权，两者口径不同，分表存储不能混库。
 """
 
 import argparse
@@ -27,6 +33,7 @@ from sequoia_x.strategy.turtle_trade import TurtleTradeStrategy
 from sequoia_x.strategy.uptrend_limit_down import UptrendLimitDownStrategy
 from sequoia_x.strategy.rps_breakout import RpsBreakoutStrategy
 from sequoia_x.strategy.private_placement import PrivatePlacementStrategy
+from sequoia_x.strategy.etf_momentum import EtfMomentumStrategy
 
 
 def main() -> None:
@@ -34,7 +41,13 @@ def main() -> None:
     parser.add_argument(
         "--backfill",
         action="store_true",
-        help="回填模式：通过 baostock 拉取全市场历史 K 线（约12分钟）",
+        help="回填模式：通过 Fuyao 拉取全市场历史 K 线（首次/补数据用）",
+    )
+    parser.add_argument(
+        "--asset",
+        choices=["stock", "etf", "all"],
+        default="all",
+        help="资产范围：stock / etf / all（默认 all）",
     )
     args = parser.parse_args()
 
@@ -51,16 +64,19 @@ def main() -> None:
 
         if args.backfill:
             # ── 回填模式：单线程保守拉历史 K 线，自动多轮重跑 ──
-            logger.info("进入回填模式...")
-            all_symbols = engine.get_all_symbols()
-            engine.backfill(all_symbols)
+            logger.info(f"进入回填模式（{args.asset}）...")
+            if args.asset in ("stock", "all"):
+                engine.backfill(engine.get_all_symbols(), asset_type="stock")
+            if args.asset in ("etf", "all"):
+                engine.backfill(engine.get_etf_symbols(), asset_type="etf")
             logger.info("Sequoia-X V2 回填模式运行完成")
             return
 
         # ── 日常模式：单次 API 补今天 + 策略 + 推送 ──
         logger.info("开始拉取最新快照...")
-        count = engine.sync_today_bulk()
-        logger.info(f"快照同步完成，写入 {count} 只股票")
+        asset_types = ("stock", "etf") if args.asset == "all" else (args.asset,)
+        count = engine.sync_today_bulk(asset_types)
+        logger.info(f"行情同步完成，写入 {count} 行")
 
         # 4. 策略列表（新增策略在此追加即可）
         strategies: list[BaseStrategy] = [
@@ -71,6 +87,7 @@ def main() -> None:
             UptrendLimitDownStrategy(engine=engine, settings=settings),
             RpsBreakoutStrategy(engine=engine, settings=settings),
             PrivatePlacementStrategy(engine=engine, settings=settings),
+            EtfMomentumStrategy(engine=engine, settings=settings),
         ]
 
         notifier = FeishuNotifier(settings)
