@@ -4,4 +4,4 @@ SHELL=/bin/bash
 PATH=/home/admin/.local/bin:/usr/local/bin:/usr/bin:/bin
 CRON_TZ=Asia/Shanghai
 
-0 8 * * * admin /opt/sequoia-x/deploy/run_daily.sh
+0 12 * * 1-5 admin /opt/sequoia-x/deploy/run_daily.sh
