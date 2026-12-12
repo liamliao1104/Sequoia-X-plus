@@ -1,4 +1,4 @@
-"""ETF 动量加权斜率策略：对固定 ETF 池做 WLS 趋势打分并取前 N 名。"""
+"""ETF 动量斜率策略：对固定 ETF 池做 OLS 趋势打分并取前 N 名。"""
 
 import math
 
@@ -11,13 +11,13 @@ logger = get_logger(__name__)
 
 
 class EtfMomentumStrategy(BaseStrategy):
-    """ETF 池动量加权斜率打分排名。
+    """ETF 池动量斜率打分排名。
 
-    对每只 ETF 最近 window 个交易日收盘价取对数，按 1→2 线性递增权重做加权最小二乘回归：
-    1. 加权斜率 slope（每日对数收益）
+    对每只 ETF 最近 window 个交易日收盘价取对数，做普通最小二乘回归：
+    1. 回归斜率 slope（每日对数收益）
     2. 年化收益率 annual = exp(slope * 250) - 1
-    3. 加权拟合优度 r2_w
-    4. 综合评分 = annual * r2_w，保留 4 位小数
+    3. 拟合优度 R²
+    4. 综合评分 = annual * R²，保留 4 位小数
 
     Attributes:
         webhook_key: 路由到 'etf_momentum' 飞书机器人。
@@ -96,27 +96,20 @@ class EtfMomentumStrategy(BaseStrategy):
 
         x = list(range(window))
         y = [math.log(price) for price in prices]
-        # 线性递增权重：第 1 天 1.0，最后 1 天 2.0
-        weights = [1.0 + i / (window - 1) for i in x]
+        x_mean = sum(x) / window
+        y_mean = sum(y) / window
 
-        total_w = sum(weights)
-        x_mean = sum(w * xi for w, xi in zip(weights, x)) / total_w
-        y_mean = sum(w * yi for w, yi in zip(weights, y)) / total_w
-
-        sxx = sum(w * (xi - x_mean) ** 2 for w, xi in zip(weights, x))
+        sxx = sum((xi - x_mean) ** 2 for xi in x)
         if sxx == 0:
             return None
-        sxy = sum(
-            w * (xi - x_mean) * (yi - y_mean) for w, xi, yi in zip(weights, x, y)
-        )
+        sxy = sum((xi - x_mean) * (yi - y_mean) for xi, yi in zip(x, y))
         slope = sxy / sxx
         intercept = y_mean - slope * x_mean
 
         ss_res = sum(
-            w * (yi - (intercept + slope * xi)) ** 2
-            for w, xi, yi in zip(weights, x, y)
+            (yi - (intercept + slope * xi)) ** 2 for xi, yi in zip(x, y)
         )
-        ss_tot = sum(w * (yi - y_mean) ** 2 for w, yi in zip(weights, y))
+        ss_tot = sum((yi - y_mean) ** 2 for yi in y)
         r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
         annual_return = math.exp(slope * self._TRADING_DAYS) - 1.0

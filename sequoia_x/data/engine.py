@@ -59,6 +59,7 @@ class DataEngine:
         self.start_date: str = settings.start_date
         self.etf_start_date: str = settings.etf_start_date
         self.etf_refresh_days: int = settings.etf_refresh_days
+        self.stock_refresh_days: int = settings.stock_refresh_days
         self._init_db()
 
     def _init_db(self) -> None:
@@ -196,24 +197,22 @@ class DataEngine:
                 )
             return 0
 
-        refresh_start = (
-            (date.today() - timedelta(days=self.etf_refresh_days)).strftime("%Y-%m-%d")
-            if asset_type == "etf"
-            else None
+        refresh_days = (
+            self.etf_refresh_days if asset_type == "etf" else self.stock_refresh_days
         )
+        refresh_start = (date.today() - timedelta(days=refresh_days)).strftime("%Y-%m-%d")
 
         symbols: list[str] = []
         starts: dict[str, str] = {}
         for symbol, last_date in rows:
-            if last_date and last_date >= today_str:
-                continue
             start = (
                 (date.fromisoformat(last_date) + timedelta(days=1)).strftime("%Y-%m-%d")
                 if last_date
                 else today_str
             )
-            if refresh_start:
-                start = min(start, refresh_start)
+            # 每次同步都回刷最近 N 天：覆盖盘中半成品（盘后重跑即修正当日收盘价），
+            # 以及后复权 / 前复权被上游追溯改写的历史行。
+            start = min(start, refresh_start)
             symbols.append(symbol)
             starts[symbol] = start
 
