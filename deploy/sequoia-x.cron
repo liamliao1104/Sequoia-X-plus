@@ -1,7 +1,7 @@
 # 安装到 /etc/cron.d/sequoia-x（cron 方式，与 systemd timer 二选一）
 # Debian/Ubuntu 的 cron 支持 CRON_TZ；其他发行版请确保系统时区为 Asia/Shanghai
 SHELL=/bin/bash
-PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+PATH=/home/admin/.local/bin:/usr/local/bin:/usr/bin:/bin
 CRON_TZ=Asia/Shanghai
 
-0 8 * * * root /opt/sequoia-x/deploy/run_daily.sh
+0 8 * * * admin /opt/sequoia-x/deploy/run_daily.sh
